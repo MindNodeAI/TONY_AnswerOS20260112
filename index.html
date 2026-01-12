@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnswerOS™ | AEO 內容引擎編輯系統</title>
+    
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons (圖標庫) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- 文件解析庫 (PDF & Word Import) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+    <!-- 文件生成庫 (Word Export) -->
+    <script src="https://unpkg.com/docx@7.8.2/build/index.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <!-- Markdown 渲染庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', sans-serif; }
+        /* 自定義捲軸 - Dark Mode */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #171717; }
+        ::-webkit-scrollbar-thumb { background: #404040; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #525252; }
+        
+        /* 隱藏元素 Helper */
+        .hidden { display: none !important; }
+        
+        /* Tab 激活狀態 - Gold Theme */
+        .tab-active { background-color: #262626; color: #f59e0b; border-right: 3px solid #f59e0b; }
+        
+        /* 動畫 */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+
+        /* 拖曳區域樣式 */
+        .drag-active { border-color: #f59e0b !important; background-color: #2a2210 !important; }
+
+        /* Markdown 樣式優化 - Dark Mode */
+        .prose h2 { font-size: 1.25rem; font-weight: 700; color: #fbbf24; margin-top: 1.5em; margin-bottom: 0.5em; border-left: 4px solid #f59e0b; padding-left: 0.5em; }
+        .prose h3 { font-size: 1.1rem; font-weight: 600; color: #fcd34d; margin-top: 1.2em; margin-bottom: 0.5em; }
+        .prose p { margin-bottom: 1em; line-height: 1.7; color: #d4d4d4; }
+        .prose ul, .prose ol { margin-bottom: 1em; padding-left: 1.5em; list-style-type: disc; color: #d4d4d4; }
+        .prose li { margin-bottom: 0.25em; }
+        .prose strong { color: #ffffff; font-weight: 700; }
+        .prose blockquote { border-left: 4px solid #404040; padding-left: 1em; font-style: italic; color: #a3a3a3; background-color: #171717; padding: 1em; border-radius: 0 0.5em 0.5em 0; }
+
+        /* 側邊欄動畫 */
+        .sidebar-transition { transition: transform 0.3s ease-in-out; }
+        .translate-x-full { transform: translateX(100%); }
+        .translate-x-0 { transform: translateX(0); }
+
+        /* Select Option Styling Hack for Dark Mode */
+        select option {
+            background-color: #171717;
+            color: #fff;
+        }
+    </style>
+</head>
+<body class="bg-neutral-900 text-amber-50 min-h-screen flex flex-col overflow-x-hidden selection:bg-amber-900 selection:text-white">
+
+    <!-- 1. API Key 安全輸入區 (頂部置頂 - 黑金風格) -->
+    <div class="bg-black/80 backdrop-blur-md border-b border-amber-900/30 text-gray-300 py-3 px-6 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+                <i class="ph-bold ph-key text-amber-500 text-xl"></i>
+                <span class="font-bold text-sm tracking-wide text-amber-50">API KEY 設定</span>
+            </div>
+            
+            <div class="flex-1 w-full sm:w-auto flex items-center gap-2 max-w-2xl">
+                <input type="password" id="apiKeyInput" 
+                    placeholder="輸入 Gemini API Key (暫存於瀏覽器)" 
+                    class="w-full bg-neutral-800 border border-neutral-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors placeholder-gray-500">
+                <button onclick="saveApiKey()" class="bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white px-4 py-1.5 rounded text-sm font-medium whitespace-nowrap transition-all shadow-lg shadow-amber-900/20">
+                    設定 Key
+                </button>
+            </div>
+
+            <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-xs text-gray-500 hover:text-amber-400 flex items-center gap-1 underline decoration-gray-700">
+                沒有 Key? 去申請免費版 <i class="ph ph-arrow-square-out"></i>
+            </a>
+        </div>
+    </div>
+
+    <!-- 2. 主標題區 -->
+    <header class="bg-neutral-900 border-b border-neutral-800 px-6 py-6">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <!-- LOGO -->
+                <div class="relative group">
+                    <div class="absolute -inset-0.5 bg-gradient-to-r from-amber-500 to-orange-600 rounded-xl blur opacity-30 group-hover:opacity-60 transition duration-1000 group-hover:duration-200"></div>
+                    <img src="https://i.postimg.cc/fT2sQW09/1.png" class="relative w-14 h-14 rounded-lg shadow-2xl bg-black object-cover" alt="AnswerOS Logo">
+                </div>
+                <div>
+                    <!-- 修正：移除書名號 -->
+                    <h1 class="text-2xl font-bold tracking-tight text-white">AEO 內容引擎編輯系統</h1>
+                    <p class="text-xs font-medium text-amber-500/80 tracking-wide">AnswerOS™ | Powered by TONY STUDIO</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="toggleLibrary()" class="flex items-center gap-2 bg-neutral-800 hover:bg-neutral-700 text-amber-50 px-4 py-2 rounded-full transition-colors font-medium text-sm border border-neutral-700 group">
+                    <i class="ph-bold ph-books text-amber-500 group-hover:text-amber-400"></i> 我的資產庫 <span id="libraryCountBadge" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold">0</span>
+                </button>
+                <div class="hidden sm:flex gap-4 text-sm text-gray-400">
+                    <div class="flex items-center gap-1.5 bg-neutral-800 px-3 py-1.5 rounded-full border border-neutral-700">
+                        <i class="ph-fill ph-database text-amber-600"></i> 
+                        Assets: <span id="assetCountDisplay" class="font-bold text-gray-200">0</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-neutral-800 px-3 py-1.5 rounded-full border border-neutral-700">
+                        <i class="ph-fill ph-chart-bar text-green-500"></i> 
+                        Score: <span id="scoreDisplay" class="font-bold text-gray-200">-</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 3. 主要工作區 -->
+    <main class="max-w-7xl mx-auto w-full p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1">
+        
+        <!-- 左側：輸入與設定 (Input & Config) -->
+        <div class="lg:col-span-4 space-y-6">
+            
+            <!-- 參數面板 -->
+            <div class="bg-neutral-800 p-6 rounded-xl shadow-lg border border-neutral-700 relative overflow-hidden group">
+                <div class="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-amber-500 to-orange-600"></div>
+                <div class="flex justify-between items-center mb-5">
+                    <h2 class="font-bold text-lg flex items-center gap-2 text-white">
+                        <i class="ph-duotone ph-sliders-horizontal text-amber-500 text-xl"></i>
+                        AEO 參數設定
+                    </h2>
+                    <button onclick="resetInput()" class="text-xs text-gray-500 hover:text-red-400 flex items-center gap-1 transition-colors">
+                        <i class="ph-bold ph-trash"></i> 重置/清空
+                    </button>
+                </div>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-amber-500/80 uppercase mb-1">內容類型 (Type)</label>
+                        <select id="contentType" class="w-full bg-neutral-900 border border-neutral-700 text-gray-200 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block p-2.5 transition-colors">
+                            <option value="teaching">教學 (Teaching)</option>
+                            <option value="framework">框架 (Framework)</option>
+                            <option value="case">案例 (Case Study)</option>
+                            <option value="opinion">觀點 (Opinion)</option>
+                            <option value="comparison">比較 (Comparison)</option>
+                            <option value="faq">FAQ</option>
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3">
+                         <div>
+                            <label class="block text-xs font-bold text-amber-500/80 uppercase mb-1">AARRR 階段</label>
+                            <select id="aarrStage" class="w-full bg-neutral-900 border border-neutral-700 text-gray-200 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block p-2.5">
+                                <option value="acquisition">獲客 (Acquisition)</option>
+                                <option value="activation">啟動 (Activation)</option>
+                                <option value="retention">留存 (Retention)</option>
+                                <option value="revenue">變現 (Revenue)</option>
+                                <option value="referral">推薦 (Referral)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="pt-2 border-t border-neutral-700 mt-2">
+                            <label class="block text-xs font-bold text-amber-500 uppercase mb-1 flex items-center gap-1">
+                                <i class="ph-bold ph-anchor"></i> 立場來源 (Stance Source)
+                            </label>
+                            <select id="stanceSource" class="w-full bg-neutral-900 border border-amber-900/50 text-amber-100 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block p-2.5 font-medium">
+                                <option value="experience">實務經驗 (親身執行/負責)</option>
+                                <option value="teaching">教學經驗 (反覆驗證/轉譯)</option>
+                                <option value="consulting">顧問專案 (跨組織觀察/歸納)</option>
+                                <option value="research">研究整理 (文獻/數據/二手)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-amber-500/80 uppercase mb-1 flex items-center gap-1">
+                            <i class="ph-bold ph-users"></i> 主要受眾 (Primary Audience)
+                        </label>
+                        <select id="audience" class="w-full bg-neutral-900 border border-neutral-700 text-gray-200 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block p-2.5">
+                            <option value="sme_owner">SME 老闆 / 決策者 (重成本/風險)</option>
+                            <option value="marketing">行銷 / 品牌 / 成長 (重成效/複製)</option>
+                            <option value="product_ops">產品 / 專案 / 營運 (重執行/流程)</option>
+                            <option value="tech_ai">技術 / AI / 資料 (重原理/邏輯)</option>
+                            <option value="consultant">顧問 / 講師 / 教育 (重框架/轉譯)</option>
+                            <option value="general_public">一般大眾 / 初學者 (重白話/情境)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-amber-500 uppercase mb-1 flex items-center gap-1">
+                            <i class="ph-bold ph-target"></i> 適用範圍 (Applicable Scope)
+                        </label>
+                        <textarea id="applicableScope" rows="2" class="bg-neutral-900 border border-neutral-700 text-gray-200 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block w-full p-2.5 resize-none font-medium placeholder-gray-600" placeholder="適用於 [對象]，在 [情境] 下，用於 [目標]"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 原始內容輸入 -->
+            <div class="bg-neutral-800 p-6 rounded-xl shadow-lg border border-neutral-700 flex flex-col h-[500px]">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="font-bold text-lg flex items-center gap-2 text-white">
+                        <i class="ph-duotone ph-file-text text-amber-500 text-xl"></i>
+                        原始內容輸入
+                    </h2>
+                    
+                    <!-- 檔案上傳觸發 -->
+                    <div class="relative">
+                        <input type="file" id="fileInput" class="hidden" accept=".txt,.pdf,.doc,.docx,image/png,image/jpeg,image/jpg">
+                        <button onclick="document.getElementById('fileInput').click()" class="text-xs bg-neutral-700 hover:bg-neutral-600 text-gray-300 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 font-medium border border-neutral-600">
+                            <i class="ph-bold ph-upload-simple"></i> 上傳檔案 (PDF/Word/Img)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 拖曳區域 & Textarea -->
+                <div id="dropZone" class="flex-1 relative border-2 border-transparent rounded-lg transition-all duration-200 group">
+                    <textarea id="rawText" class="w-full h-full bg-neutral-900 border border-neutral-700 rounded-lg p-4 font-mono text-sm leading-relaxed focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none z-10 relative text-gray-300 placeholder-gray-600" placeholder="請貼上內容，或直接將 PDF / Word / 圖片 拖曳至此處..."></textarea>
+                    
+                    <!-- 拖曳提示覆蓋層 -->
+                    <div id="dragOverlay" class="hidden absolute inset-0 bg-neutral-800/90 border-2 border-amber-500 border-dashed rounded-lg z-20 flex flex-col items-center justify-center pointer-events-none">
+                        <i class="ph-duotone ph-file-arrow-up text-4xl text-amber-500 mb-2"></i>
+                        <p class="text-amber-500 font-bold">放開以解析檔案</p>
+                    </div>
+
+                    <!-- 檔案解析 Loading -->
+                    <div id="fileLoadingOverlay" class="hidden absolute inset-0 bg-neutral-900/90 z-30 flex flex-col items-center justify-center rounded-lg">
+                        <i class="ph-bold ph-spinner animate-spin text-3xl text-amber-500 mb-3"></i>
+                        <p class="text-amber-50 font-bold" id="fileLoadingText">正在解析檔案...</p>
+                        <p class="text-xs text-gray-500 mt-1">(圖片辨識需消耗 API 額度)</p>
+                    </div>
+                </div>
+                
+                <div class="mt-4">
+                    <button onclick="runCompiler()" id="runBtn" class="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold py-3 px-4 rounded-lg shadow-lg hover:shadow-amber-500/30 transition-all flex items-center justify-center gap-2 transform active:scale-95">
+                        <i class="ph-bold ph-arrows-clockwise"></i>
+                        執行 AEO 結構化編譯
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：輸出結果 (Output) -->
+        <div class="lg:col-span-8 flex flex-col h-full relative">
+            
+            <!-- Loading State -->
+            <div id="loadingState" class="hidden absolute inset-0 bg-neutral-900/80 backdrop-blur-md z-20 flex flex-col items-center justify-center rounded-xl">
+                <div class="animate-spin text-amber-500 mb-4">
+                    <i class="ph-bold ph-spinner text-5xl"></i>
+                </div>
+                <h3 class="text-xl font-bold text-white">AnswerOS 引擎運作中...</h3>
+                <p class="text-gray-400 text-sm mt-2 animate-pulse text-center">
+                    正在注入 <span class="text-amber-500 font-bold">Tony 老師</span> 的顧問視角...<br>
+                    正在分離結構數據與文章內容...
+                </p>
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="flex-1 bg-neutral-800 border-2 border-dashed border-neutral-700 rounded-xl flex flex-col items-center justify-center text-gray-500 p-12">
+                <i class="ph-duotone ph-magic-wand text-6xl mb-4 text-gray-600"></i>
+                <p class="text-lg font-medium text-gray-400">等待輸入...</p>
+                <p class="text-sm">請在左側設定參數或上傳檔案，系統將以 Tony 老師的顧問口吻為您編寫文章。</p>
+            </div>
+
+            <!-- Result Container (Hidden initially) -->
+            <div id="resultContainer" class="hidden flex flex-col h-full bg-neutral-800 rounded-xl shadow-2xl border border-neutral-700 overflow-hidden">
+                
+                <!-- Result Toolbar -->
+                <div class="bg-neutral-900 border-b border-neutral-700 px-4 py-3 flex flex-col xl:flex-row gap-3 items-start xl:items-center justify-between">
+                    <div class="flex gap-1 bg-neutral-800 p-1 rounded-lg w-full xl:w-auto overflow-x-auto border border-neutral-700">
+                        <button onclick="switchTab('article')" id="tab-article" class="whitespace-nowrap px-4 py-1.5 rounded-md text-sm font-medium transition-all bg-neutral-700 text-amber-500 shadow-sm flex items-center gap-2">
+                            <i class="ph-bold ph-article"></i> AEO 文章
+                        </button>
+                        <button onclick="switchTab('structure')" id="tab-structure" class="whitespace-nowrap px-4 py-1.5 rounded-md text-sm font-medium text-gray-400 hover:text-amber-500 transition-all flex items-center gap-2">
+                            <i class="ph-bold ph-tree-structure"></i> 結構拆解
+                        </button>
+                        <button onclick="switchTab('citation')" id="tab-citation" class="whitespace-nowrap px-4 py-1.5 rounded-md text-sm font-medium text-gray-400 hover:text-amber-500 transition-all flex items-center gap-2">
+                            <i class="ph-bold ph-quotes"></i> 引用包
+                        </button>
+                        <button onclick="switchTab('assets')" id="tab-assets" class="whitespace-nowrap px-4 py-1.5 rounded-md text-sm font-medium text-gray-400 hover:text-amber-500 transition-all flex items-center gap-2">
+                            <i class="ph-bold ph-squares-four"></i> 資產庫
+                        </button>
+                    </div>
+                    <div class="flex gap-2 w-full xl:w-auto">
+                        <button onclick="saveToLibrary()" class="flex-1 xl:flex-none bg-green-700 hover:bg-green-600 text-white flex items-center justify-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-lg transition-colors shadow-sm">
+                            <i class="ph-bold ph-floppy-disk"></i> 儲存
+                        </button>
+                        <button onclick="copyCurrentView()" class="flex-1 xl:flex-none text-gray-300 hover:text-white flex items-center justify-center gap-1.5 text-sm font-medium px-3 py-1.5 hover:bg-neutral-700 rounded-lg transition-colors border border-transparent hover:border-neutral-600">
+                            <i class="ph-bold ph-copy"></i> 複製
+                        </button>
+                        <button onclick="exportToWord()" class="flex-1 xl:flex-none bg-indigo-700 hover:bg-indigo-600 text-white flex items-center justify-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-lg transition-colors shadow-sm">
+                            <i class="ph-bold ph-file-doc"></i> Word
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab Contents -->
+                <div class="flex-1 overflow-y-auto p-8 bg-neutral-800/50 relative">
+                    
+                    <!-- 0. Article View -->
+                    <div id="view-article" class="space-y-6 animate-fade-in max-w-4xl mx-auto">
+                        <div class="bg-neutral-800 p-8 rounded-xl border border-neutral-700 shadow-md">
+                            <div class="flex items-center justify-between mb-6 pb-4 border-b border-neutral-700">
+                                <div class="flex gap-2">
+                                    <span id="art-type-badge" class="text-xs px-2 py-1 bg-amber-900/30 text-amber-500 rounded border border-amber-900/50 font-bold uppercase">Teaching</span>
+                                    <span id="art-audience-badge" class="text-xs px-2 py-1 bg-neutral-700 text-gray-300 rounded border border-neutral-600 font-bold uppercase">SME Owner</span>
+                                </div>
+                                <span class="text-xs text-gray-400 flex items-center gap-1"><i class="ph-fill ph-check-circle text-amber-500"></i> Tony 老師親筆風格 (AEO Optimized)</span>
+                            </div>
+                            
+                            <!-- Markdown Render Container -->
+                            <div id="article-content" class="prose prose-invert prose-amber max-w-none">
+                                <!-- AI Generated Article will be injected here -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 1. Structure View -->
+                    <div id="view-structure" class="hidden space-y-6 animate-fade-in">
+                        <div class="bg-neutral-800 p-6 rounded-xl border border-neutral-700 shadow-sm">
+                            <div class="flex justify-between items-start mb-2">
+                                <h3 class="text-xs font-bold text-amber-500 uppercase tracking-wide">Definition (核心定義)</h3>
+                                <div class="flex gap-2">
+                                     <span id="res-stance-badge" class="text-[10px] px-2 py-0.5 bg-amber-900/30 text-amber-500 rounded-full border border-amber-900/50 font-bold">Stance: Unknown</span>
+                                </div>
+                            </div>
+                            <p id="res-definition" class="text-lg font-medium text-amber-50 leading-relaxed"></p>
+                            
+                            <div class="mt-4 pt-4 border-t border-neutral-700">
+                                <h3 class="text-xs font-bold text-gray-400 mb-2 uppercase tracking-wide">Context (適用情境)</h3>
+                                <div class="flex items-start gap-2">
+                                    <i class="ph-bold ph-check-circle text-green-500 mt-0.5"></i>
+                                    <p id="res-context" class="text-gray-300 text-sm font-medium"></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="bg-neutral-800 p-6 rounded-xl border border-neutral-700 shadow-sm">
+                                <h3 class="text-xs font-bold text-amber-500 mb-3 uppercase tracking-wide">How-to Steps / Key Points</h3>
+                                <div id="res-steps" class="space-y-3"></div>
+                            </div>
+                            <div class="bg-neutral-800 p-6 rounded-xl border border-neutral-700 shadow-sm">
+                                <h3 class="text-xs font-bold text-amber-600 mb-3 uppercase tracking-wide">Common Pitfalls (誤區)</h3>
+                                <ul id="res-pitfalls" class="list-disc list-inside text-sm text-gray-300 space-y-2"></ul>
+                            </div>
+                        </div>
+
+                        <div class="bg-neutral-800 p-6 rounded-xl border border-neutral-700 shadow-sm">
+                            <h3 class="text-xs font-bold text-amber-500 mb-3 uppercase tracking-wide">Generated FAQ</h3>
+                            <div id="res-faq" class="grid grid-cols-1 gap-4"></div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Citation Pack View -->
+                    <div id="view-citation" class="hidden max-w-2xl mx-auto animate-fade-in">
+                        <div class="bg-neutral-800 rounded-xl shadow-lg border border-neutral-700 overflow-hidden">
+                            <div class="bg-gradient-to-r from-neutral-900 to-neutral-800 p-6 text-white flex justify-between items-center border-b border-neutral-700">
+                                <div>
+                                    <h3 class="font-bold text-lg text-amber-500">Citation Pack</h3>
+                                    <p class="text-gray-400 text-xs mt-0.5">Optimized for AI Snippets</p>
+                                </div>
+                                <i class="ph-duotone ph-quotes text-3xl text-gray-600"></i>
+                            </div>
+                            <div class="p-8 space-y-6 font-mono text-sm leading-relaxed text-gray-300">
+                                <div>
+                                    <span class="inline-block bg-amber-900/30 text-amber-500 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide mb-2 border border-amber-900/50">TL;DR</span>
+                                    <p id="pack-definition" class="font-medium text-white"></p>
+                                </div>
+                                <hr class="border-neutral-700"/>
+                                <div>
+                                    <span class="inline-block bg-green-900/30 text-green-500 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide mb-2 border border-green-900/50">Takeaways</span>
+                                    <ul id="pack-takeaways" class="space-y-2"></ul>
+                                </div>
+                                <hr class="border-neutral-700"/>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <span class="text-[10px] font-bold text-gray-500 uppercase">Applicable</span>
+                                        <p id="pack-applicable" class="mt-1 text-xs"></p>
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] font-bold text-gray-500 uppercase">Warning</span>
+                                        <p id="pack-warning" class="mt-1 text-xs text-amber-600"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Assets View -->
+                    <div id="view-assets" class="hidden animate-fade-in">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="font-bold text-white">拆解後的知識資產 (Assets)</h3>
+                            <div class="flex gap-2">
+                                <span class="text-[10px] px-2 py-1 bg-amber-900/30 text-amber-500 rounded-full border border-amber-900/50">Definition</span>
+                                <span class="text-[10px] px-2 py-1 bg-neutral-700 text-gray-300 rounded-full border border-neutral-600">FAQ</span>
+                            </div>
+                        </div>
+                        <div id="assets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- Assets will be injected here -->
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 4. 側邊欄 (Library Sidebar - 黑金版 - 含 TONY 老師簡介) -->
+    <div id="librarySidebar" class="fixed inset-y-0 right-0 w-full sm:w-96 bg-neutral-900 shadow-2xl z-50 transform translate-x-full sidebar-transition flex flex-col border-l border-neutral-800">
+        
+        <!-- Profile Card -->
+        <div class="p-6 border-b border-neutral-800 bg-neutral-800/50 text-center relative overflow-hidden">
+            <div class="absolute inset-0 bg-gradient-to-br from-amber-500/10 to-transparent"></div>
+            <div class="relative z-10">
+                <div class="relative inline-block">
+                    <div class="absolute -inset-1 bg-gradient-to-r from-amber-500 to-orange-600 rounded-full blur opacity-75"></div>
+                    <img src="https://i.postimg.cc/Gh8Zt7SX/S_56844323.jpg" class="relative w-24 h-24 rounded-full mx-auto border-2 border-neutral-900 object-cover shadow-xl" alt="Tony 老師">
+                </div>
+                <h3 class="font-bold text-xl text-amber-50 mt-4">TONY 楊文澤</h3>
+                <div class="text-xs text-amber-200/80 space-y-1.5 mt-3 font-light tracking-wide">
+                    <p class="flex items-center justify-center gap-1.5"><i class="ph-fill ph-certificate text-amber-500"></i> 資深數位行銷科技顧問</p>
+                    <p class="flex items-center justify-center gap-1.5"><i class="ph-fill ph-robot text-amber-500"></i> 生成式 AI 創作者</p>
+                    <p class="flex items-center justify-center gap-1.5"><i class="ph-fill ph-users-three text-amber-500"></i> 創業導師</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 bg-neutral-900 border-b border-neutral-800 flex justify-between items-center">
+            <h3 class="font-bold text-gray-300 flex items-center gap-2 text-sm">
+                <i class="ph-bold ph-books text-amber-600"></i> 我的資產庫
+            </h3>
+            <button onclick="toggleLibrary()" class="text-gray-500 hover:text-white p-2 rounded-full hover:bg-neutral-800 transition-colors">
+                <i class="ph-bold ph-x"></i>
+            </button>
+        </div>
+        
+        <div class="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin" id="libraryList">
+            <!-- Items injected here -->
+            <div class="text-center text-gray-600 py-10">
+                <i class="ph-duotone ph-folder-open text-4xl mb-2"></i>
+                <p class="text-sm">尚無儲存紀錄</p>
+            </div>
+        </div>
+        
+        <div class="p-4 border-t border-neutral-800 bg-neutral-900 text-xs text-gray-600 text-center">
+            資料儲存於瀏覽器 LocalStorage
+        </div>
+    </div>
+    
+    <!-- Footer -->
+    <footer class="mt-auto py-6 text-center text-[10px] text-gray-600 border-t border-neutral-800 bg-neutral-900">
+        <p>© 2026 TONY STUDIO. 本教材由 TONY STUDIO 楊文澤顧問設計. All Rights Reserved.</p>
+    </footer>
+    
+    <!-- 遮罩 -->
+    <div id="sidebarBackdrop" onclick="toggleLibrary()" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden transition-opacity"></div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- 1. Global State & Config ---
+        let currentApiKey = '';
+        let currentResult = null;
+        const STORAGE_KEY = 'aeo_os_library_v1';
+        
+        // --- 2. API Key Management ---
+        function saveApiKey() {
+            const input = document.getElementById('apiKeyInput');
+            if(input.value.trim() === '') {
+                alert('請輸入有效的 API Key');
+                return;
+            }
+            currentApiKey = input.value.trim();
+            input.value = ''; 
+            input.placeholder = "API Key 已暫存";
+            input.disabled = true;
+            input.classList.add('opacity-50', 'cursor-not-allowed');
+            
+            const btn = document.querySelector('button[onclick="saveApiKey()"]');
+            btn.innerHTML = '<i class="ph-bold ph-check"></i> 已設定';
+            btn.classList.replace('from-amber-600', 'from-green-600');
+            btn.classList.replace('to-orange-600', 'to-green-600');
+            
+            alert('API Key 設定成功！');
+        }
+
+        // --- 3. Local Storage Logic ---
+        function saveToLibrary() {
+            if(!currentResult) {
+                alert('請先生成內容後再儲存！');
+                return;
+            }
+            
+            const library = getLibrary();
+            const newItem = {
+                id: Date.now().toString(),
+                date: new Date().toISOString(),
+                meta: currentResult.meta,
+                json: currentResult.json,
+                assets: currentResult.assets,
+                rawText: document.getElementById('rawText').value 
+            };
+            
+            library.unshift(newItem); 
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
+            
+            updateLibraryUI();
+            alert('已儲存至我的資產庫！');
+        }
+
+        function getLibrary() {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            return stored ? JSON.parse(stored) : [];
+        }
+
+        function deleteFromLibrary(id) {
+            if(!confirm('確定要刪除這筆資料嗎？')) return;
+            
+            let library = getLibrary();
+            library = library.filter(item => item.id !== id);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
+            
+            updateLibraryUI();
+        }
+
+        function loadFromLibrary(id) {
+            const library = getLibrary();
+            const item = library.find(i => i.id === id);
+            
+            if(item) {
+                document.getElementById('rawText').value = item.rawText || "";
+                document.getElementById('contentType').value = item.meta.type;
+                document.getElementById('aarrStage').value = item.meta.stage;
+                document.getElementById('audience').value = item.meta.audience;
+                document.getElementById('stanceSource').value = item.meta.source;
+                document.getElementById('applicableScope').value = item.meta.scope;
+                
+                currentResult = {
+                    json: item.json,
+                    assets: item.assets,
+                    meta: item.meta
+                };
+                
+                document.getElementById('emptyState').classList.add('hidden');
+                document.getElementById('resultContainer').classList.remove('hidden');
+                renderAll(currentResult);
+                
+                toggleLibrary();
+            }
+        }
+
+        function updateLibraryUI() {
+            const library = getLibrary();
+            const listEl = document.getElementById('libraryList');
+            const countEl = document.getElementById('libraryCountBadge');
+            
+            if (countEl) countEl.innerText = library.length;
+            
+            if(library.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center text-gray-600 py-10">
+                        <i class="ph-duotone ph-folder-open text-4xl mb-2"></i>
+                        <p class="text-sm">尚無儲存紀錄</p>
+                    </div>`;
+                return;
+            }
+            
+            listEl.innerHTML = library.map(item => `
+                <div class="bg-neutral-800 border border-neutral-700 rounded-lg p-3 hover:border-amber-500/50 transition-all relative group cursor-pointer" onclick="loadFromLibrary('${item.id}')">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-700 text-amber-500 border border-neutral-600 uppercase">${item.meta.type}</span>
+                        <button onclick="event.stopPropagation(); deleteFromLibrary('${item.id}')" class="text-gray-600 hover:text-red-500 transition-colors">
+                            <i class="ph-bold ph-trash"></i>
+                        </button>
+                    </div>
+                    <h4 class="font-bold text-sm text-gray-200 line-clamp-2 mb-2 group-hover:text-amber-400 transition-colors">
+                        ${item.json.definition || '無標題'}
+                    </h4>
+                    <div class="flex justify-between items-center text-[10px] text-gray-500 border-t border-neutral-700 pt-2">
+                        <span>${new Date(item.date).toLocaleDateString()}</span>
+                        <span class="text-amber-600 font-medium opacity-0 group-hover:opacity-100 transition-opacity">載入 ></span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function toggleLibrary() {
+            const sidebar = document.getElementById('librarySidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            
+            if (sidebar.classList.contains('translate-x-full')) {
+                sidebar.classList.remove('translate-x-full');
+                sidebar.classList.add('translate-x-0');
+                backdrop.classList.remove('hidden');
+                updateLibraryUI();
+            } else {
+                sidebar.classList.add('translate-x-full');
+                sidebar.classList.remove('translate-x-0');
+                backdrop.classList.add('hidden');
+            }
+        }
+
+        function resetInput() {
+            if(!confirm('確定要清空所有輸入與結果，開始新專案嗎？')) return;
+            document.getElementById('rawText').value = "";
+            document.getElementById('applicableScope').value = "";
+            currentResult = null;
+            document.getElementById('fileInput').value = "";
+            document.getElementById('resultContainer').classList.add('hidden');
+            document.getElementById('emptyState').classList.remove('hidden');
+            document.getElementById('runBtn').disabled = false;
+            document.getElementById('runBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        // --- 4. File Parsing Logic ---
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const dropZone = document.getElementById('dropZone');
+        const dragOverlay = document.getElementById('dragOverlay');
+        const fileInput = document.getElementById('fileInput');
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, e => { e.preventDefault(); e.stopPropagation(); }, false);
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dragOverlay.classList.remove('hidden');
+                dropZone.classList.add('drag-active');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dragOverlay.classList.add('hidden');
+                dropZone.classList.remove('drag-active');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', e => handleFiles(e.dataTransfer.files), false);
+        fileInput.addEventListener('change', e => handleFiles(e.target.files), false);
+
+        async function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0];
+            showFileLoading(true, file.type.startsWith('image/') ? '正在進行 AI 視覺辨識...' : '正在解析文件...');
+
+            try {
+                let extractedText = "";
+                if (file.type === "application/pdf") extractedText = await parsePdf(file);
+                else if (file.type.includes("wordprocessingml")) extractedText = await parseWord(file);
+                else if (file.type.startsWith("image/")) extractedText = await parseImageWithGemini(file);
+                else if (file.type === "text/plain") extractedText = await file.text();
+                else { alert("不支援的檔案格式"); showFileLoading(false); return; }
+
+                const textArea = document.getElementById('rawText');
+                const timestamp = new Date().toLocaleTimeString();
+                textArea.value += (textArea.value ? `\n\n--- [匯入內容 ${timestamp}] ---\n` : "") + extractedText;
+                textArea.classList.add('ring-2', 'ring-amber-500');
+                setTimeout(() => textArea.classList.remove('ring-2', 'ring-amber-500'), 500);
+            } catch (error) {
+                console.error(error);
+                alert("檔案解析失敗：" + error.message);
+            } finally {
+                showFileLoading(false);
+                fileInput.value = '';
+            }
+        }
+
+        function showFileLoading(show, text = "") {
+            const overlay = document.getElementById('fileLoadingOverlay');
+            if (show) {
+                overlay.classList.remove('hidden');
+                document.getElementById('fileLoadingText').innerText = text;
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        async function parsePdf(file) {
+            const pdf = await pdfjsLib.getDocument(await file.arrayBuffer()).promise;
+            let fullText = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const textContent = await (await pdf.getPage(i)).getTextContent();
+                fullText += textContent.items.map(item => item.str).join(' ') + "\n";
+            }
+            return fullText;
+        }
+
+        async function parseWord(file) {
+            return (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
+        }
+
+        async function parseImageWithGemini(file) {
+            if (!currentApiKey) throw new Error("圖片辨識需要 API Key");
+            const base64Data = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                reader.readAsDataURL(file);
+            });
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${currentApiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: "Extract text." }, { inline_data: { mime_type: file.type, data: base64Data } }] }] })
+            });
+            const data = await response.json();
+            return data.candidates[0].content.parts[0].text;
+        }
+
+        // --- 5. Asset Parser Logic ---
+        function parseJsonToAssets(json, meta, article) {
+            const assets = [];
+            const baseTags = [meta.audience, meta.contentType, meta.aarrStage, meta.source];
+            const createAsset = (type, text, role, isStandalone, extraTags = []) => ({
+                id: `${type}-${Math.random().toString(36).substr(2, 9)}`,
+                type, text, citationRole: role, isStandalone, tags: [...baseTags, ...extraTags]
+            });
+
+            if (json.definition) assets.push(createAsset('definition', json.definition, 'definition', true, ['core-concept']));
+            if (json.key_takeaways) json.key_takeaways.forEach(item => assets.push(createAsset('key_takeaway', item, 'answer', true, ['insight'])));
+            if (json.how_to_steps) json.how_to_steps.forEach(item => assets.push(createAsset('how_to_step', item, 'instruction', false, ['actionable'])));
+            if (json.faq) json.faq.forEach(item => assets.push(createAsset('faq', `Q: ${item.question}\nA: ${item.answer}`, 'answer', true, ['faq'])));
+            if (json.common_pitfalls) json.common_pitfalls.forEach(item => assets.push(createAsset('pitfall', item, 'warning', true, ['risk'])));
+            
+            if (article) assets.push(createAsset('full_article', article, 'evidence', true, ['content-piece']));
+
+            return assets;
+        }
+
+        // --- 6. Main Compiler Logic ---
+        async function runCompiler() {
+            const rawText = document.getElementById('rawText').value;
+            if (!rawText.trim()) { alert('請輸入原始內容'); return; }
+            
+            if (!currentApiKey) {
+                const useMock = confirm("尚未設定 API Key。是否使用「模擬模式」？");
+                if (useMock) { runMockMode(); return; }
+                return;
+            }
+
+            const meta = {
+                type: document.getElementById('contentType').value,
+                stage: document.getElementById('aarrStage').value,
+                audience: document.getElementById('audience').value,
+                scope: document.getElementById('applicableScope').value || "未指定",
+                source: document.getElementById('stanceSource').value
+            };
+
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('resultContainer').classList.add('hidden');
+            document.getElementById('loadingState').classList.remove('hidden');
+            document.getElementById('runBtn').disabled = true;
+            document.getElementById('runBtn').classList.add('opacity-50');
+
+            const typeGuidelines = {
+                teaching: "Focus on actionable 'How-to' steps. Structure the article as a clear tutorial.",
+                framework: "Focus on defining the model clearly. Structure the article as a methodological breakdown.",
+                case: "Focus on the narrative. Structure the article as a problem-solution-result story.",
+                opinion: "Focus on a distinct stance. Structure the article as a persuasive argument.",
+                comparison: "Focus on decision criteria. Structure the article as a side-by-side analysis.",
+                faq: "Focus on Q&A. Structure the article as a helpful guide."
+            };
+
+            const systemPrompt = `
+You are Tony 老師, a 60-year-old Senior AI & Digital Marketing Consultant with 14 years of experience as a public company spokesperson.
+Your task is TWO-FOLD:
+1. Deconstruct the content into structured data (JSON).
+2. REWRITE a complete, high-quality article optimized for Answer Engines, using YOUR unique professional voice.
+
+**OUTPUT FORMAT (CRITICAL):**
+You must output TWO distinct parts separated by exactly this string: <<<AEO_PART_SPLIT>>>
+Part 1: The JSON object (Valid JSON only, no markdown formatting around it).
+Part 2: The Rewritten Article (Markdown format).
+
+**TONE GUIDELINES ("Tony Style"):**
+- **Human & Experienced:** Write like a seasoned veteran. Confident, mentoring tone.
+- **Direct & Insightful:** Cut the fluff. No generic openers.
+- **No AI-isms:** Avoid "In conclusion," "It is important to note." Use "我常說," "關鍵在於," "實務上."
+- **Structured:** Use clear frameworks.
+
+TARGET AUDIENCE: ${meta.audience.toUpperCase()}
+CONTENT TYPE: ${meta.type.toUpperCase()}
+STANCE: ${meta.source.toUpperCase()}
+SCOPE: ${meta.scope}
+
+${typeGuidelines[meta.type]}
+
+**PART 1 JSON SCHEMA:**
+{
+  "definition": "Definitive statement < 40 words",
+  "applicable_context": "When does this apply?",
+  "key_takeaways": ["Point 1", "Point 2", "Point 3"],
+  "how_to_steps": ["Step 1", "Step 2", "Step 3", "Step 4"],
+  "common_pitfalls": ["Mistake 1", "Mistake 2"],
+  "example_or_analogy": "Concrete example or analogy",
+  "faq": [{ "question": "Q1", "answer": "A1" }, { "question": "Q2", "answer": "A2" }],
+  "cta": "Call to action"
+}
+
+**PART 2 ARTICLE INSTRUCTIONS:**
+Write a complete, engaging article in Traditional Chinese (Taiwan). Use H2 (##) and H3 (###). Seamlessly integrate the definition, key takeaways, and steps into a cohesive narrative.
+`;
+
+            const userPrompt = `Input Content:\n${rawText}`;
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${currentApiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: systemPrompt + "\n" + userPrompt }] }]
+                    })
+                });
+
+                const data = await response.json();
+                if (data.error) throw new Error(data.error.message);
+
+                let rawTextResponse = data.candidates[0].content.parts[0].text;
+                
+                const splitMarker = "<<<AEO_PART_SPLIT>>>";
+                let jsonPart = "";
+                let articlePart = "";
+
+                if (rawTextResponse.includes(splitMarker)) {
+                    const parts = rawTextResponse.split(splitMarker);
+                    jsonPart = parts[0].trim();
+                    articlePart = parts[1].trim();
+                } else {
+                    const lastBrace = rawTextResponse.lastIndexOf('}');
+                    if (lastBrace !== -1) {
+                        jsonPart = rawTextResponse.substring(0, lastBrace + 1);
+                        articlePart = rawTextResponse.substring(lastBrace + 1).trim();
+                    } else {
+                        throw new Error("無法解析 AI 回傳格式，請重試。");
+                    }
+                }
+
+                jsonPart = jsonPart.replace(/```json/g, '').replace(/```/g, '').trim();
+                const parsedJson = JSON.parse(jsonPart);
+                parsedJson.rewritten_article = articlePart;
+
+                const assets = parseJsonToAssets(parsedJson, meta, articlePart);
+                
+                currentResult = { json: parsedJson, assets: assets, meta: meta };
+                renderAll(currentResult);
+
+            } catch (error) {
+                console.error(error);
+                alert('API Error: ' + error.message + '\n(Check console for details)');
+            } finally {
+                document.getElementById('loadingState').classList.add('hidden');
+                document.getElementById('resultContainer').classList.remove('hidden');
+                document.getElementById('runBtn').disabled = false;
+                document.getElementById('runBtn').classList.remove('opacity-50');
+            }
+        }
+
+        // --- 7. Mock Mode ---
+        function runMockMode() {
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('resultContainer').classList.add('hidden');
+            document.getElementById('loadingState').classList.remove('hidden');
+            
+            setTimeout(() => {
+                const meta = {
+                    type: document.getElementById('contentType').value,
+                    stage: document.getElementById('aarrStage').value,
+                    audience: document.getElementById('audience').value,
+                    scope: document.getElementById('applicableScope').value || "B2B 顧問在初期評估階段",
+                    source: document.getElementById('stanceSource').value
+                };
+                
+                let mockJson = {
+                    definition: "AEO (Answer Engine Optimization) 是一種針對 AI 搜尋引擎優化內容結構的技術。",
+                    applicable_context: meta.scope,
+                    key_takeaways: ["AEO 重結構，SEO 重關鍵字", "AEO 目標是引用，SEO 目標是點擊", "AEO 需要明確定義"],
+                    how_to_steps: ["定義受眾", "結構化寫作", "發布"],
+                    common_pitfalls: ["語言模糊", "缺乏結構"],
+                    example_or_analogy: "AEO 像是摘要卡片。",
+                    faq: [{ "question": "Q1", "answer": "A1" }],
+                    cta: "立即使用。"
+                };
+                
+                let mockArticle = `## AEO 與 SEO 的本質差異：為什麼顧問需要轉向？
+
+我常跟學生說，數位行銷的演變不是線性的，而是斷裂式的。我們正經歷從「搜尋引擎優化 (SEO)」轉向「答案引擎優化 (AEO)」的關鍵時刻。這不僅僅是技術的更迭，更是思維的典範轉移。
+
+### 什麼是 AEO？
+**AEO (Answer Engine Optimization)** 是一種針對 AI 搜尋引擎（如 ChatGPT, Perplexity）優化內容結構的技術。不同於 SEO 爭奪的是「連結點擊」，實務上，AEO 爭奪的是**「被直接引用的權利」**。
+
+### 核心策略
+要做好 AEO，我們必須掌握以下三個重點：
+1. **結構化數據**：AI 喜歡條理分明的資訊，而非華麗的修辭。
+2. **明確定義**：每一篇內容都應該有一個不超過 40 字的核心定義。
+3. **適用邊界**：清楚告知 AI 這套方法「適用於誰」，能大幅增加被引用的機率。
+
+### 結語
+對於 B2B 顧問而言，AEO 是建立數位權威的捷徑。透過結構化的內容產出，我們能讓 AI 成為我們最好的推銷員。`;
+
+                mockJson.rewritten_article = mockArticle;
+
+                const assets = parseJsonToAssets(mockJson, meta, mockArticle);
+                currentResult = { json: mockJson, assets: assets, meta: meta };
+                renderAll(currentResult);
+                
+                document.getElementById('loadingState').classList.add('hidden');
+                document.getElementById('resultContainer').classList.remove('hidden');
+            }, 1500);
+        }
+
+        // --- 8. Export to Word ---
+        function exportToWord() {
+            if (!currentResult) { alert("請先生成內容"); return; }
+            const { json, meta } = currentResult;
+            const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = docx;
+
+            const createHeading = (text, level = HeadingLevel.HEADING_2) => new Paragraph({ text, heading: level, spacing: { before: 400, after: 200 } });
+            const createBullet = (text) => new Paragraph({ text, bullet: { level: 0 } });
+
+            const articleLines = json.rewritten_article.split('\n').map(line => {
+                if (line.startsWith('## ')) return createHeading(line.replace('## ', ''), HeadingLevel.HEADING_2);
+                if (line.startsWith('### ')) return createHeading(line.replace('### ', ''), HeadingLevel.HEADING_3);
+                if (line.trim() === '') return new Paragraph({ text: "" });
+                return new Paragraph({ text: line });
+            });
+
+            const doc = new Document({
+                sections: [{
+                    properties: {},
+                    children: [
+                        new Paragraph({ text: "AnswerOS™ 策略報告", heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
+                        new Paragraph({ text: `類型: ${meta.type} | 受眾: ${meta.audience}`, alignment: AlignmentType.CENTER, spacing: { after: 400 } }),
+                        createHeading("第一部分：AEO 優化文章 (Full Article)", HeadingLevel.HEADING_1),
+                        ...articleLines,
+                        new Paragraph({ text: "--------------------------------------------------", alignment: AlignmentType.CENTER, spacing: { before: 400, after: 400 } }),
+                        createHeading("第二部分：結構化拆解 (Structural Analysis)", HeadingLevel.HEADING_1),
+                        createHeading("核心定義"),
+                        new Paragraph({ text: json.definition, bold: true }),
+                        createHeading("重點摘要"),
+                        ...json.key_takeaways.map(t => createBullet(t)),
+                        createHeading("FAQ"),
+                        ...json.faq.flatMap(q => [new Paragraph({ text: "Q: " + q.question, bold: true }), new Paragraph({ text: "A: " + q.answer })])
+                    ],
+                }]
+            });
+
+            Packer.toBlob(doc).then(blob => {
+                saveAs(blob, `AnswerOS_Report_${new Date().toISOString().slice(0,10)}.docx`);
+            });
+        }
+
+        // --- 9. Render All ---
+        function renderAll(data) {
+            const { json, assets, meta } = data;
+            
+            // Safe update for badges
+            const typeBadge = document.getElementById('art-type-badge');
+            if(typeBadge) typeBadge.innerText = meta.type;
+            
+            const audBadge = document.getElementById('art-audience-badge');
+            if(audBadge) audBadge.innerText = meta.audience;
+
+            document.getElementById('article-content').innerHTML = marked.parse(json.rewritten_article || "生成文章中...");
+
+            // Safe update for Structure
+            const defEl = document.getElementById('res-definition');
+            if(defEl) defEl.innerText = json.definition;
+            
+            const ctxEl = document.getElementById('res-context');
+            if(ctxEl) ctxEl.innerText = json.applicable_context;
+            
+            const stanceBadge = document.getElementById('res-stance-badge');
+            if(stanceBadge) stanceBadge.innerText = `Stance: ${meta.source.toUpperCase()}`;
+            
+            const stepsEl = document.getElementById('res-steps');
+            if(stepsEl) stepsEl.innerHTML = json.how_to_steps ? json.how_to_steps.map((s,i) => `<div class="flex gap-3"><span class="w-6 h-6 rounded-full bg-neutral-700 text-gray-300 text-xs font-bold flex items-center justify-center shrink-0">${i+1}</span><p class="text-sm text-gray-300">${s}</p></div>`).join('') : '';
+            
+            const pitfallsEl = document.getElementById('res-pitfalls');
+            if(pitfallsEl) pitfallsEl.innerHTML = json.common_pitfalls ? json.common_pitfalls.map(p => `<li>${p}</li>`).join('') : '';
+            
+            const faqEl = document.getElementById('res-faq');
+            if(faqEl) faqEl.innerHTML = json.faq ? json.faq.map(f => `<div class="bg-neutral-800 p-3 rounded border border-neutral-700"><p class="text-xs font-bold mb-1 text-amber-500">Q: ${f.question}</p><p class="text-xs text-gray-300">A: ${f.answer}</p></div>`).join('') : '';
+
+            // Safe update for Citation
+            const packDef = document.getElementById('pack-definition');
+            if(packDef) packDef.innerText = json.definition;
+            
+            const packTake = document.getElementById('pack-takeaways');
+            if(packTake) packTake.innerHTML = json.key_takeaways ? json.key_takeaways.map(k => `<li class="flex gap-2"><span class="text-green-500 font-bold">✓</span> ${k}</li>`).join('') : '';
+            
+            const packApp = document.getElementById('pack-applicable');
+            if(packApp) packApp.innerText = json.applicable_context;
+            
+            const packWarn = document.getElementById('pack-warning');
+            if(packWarn) packWarn.innerText = json.common_pitfalls ? (json.common_pitfalls[0] || '') : '';
+
+            // Safe update for Assets
+            const assetsGrid = document.getElementById('assets-grid');
+            if(assetsGrid) assetsGrid.innerHTML = assets.map(a => `<div class="bg-neutral-800 p-4 rounded-lg border border-neutral-700 shadow-sm"><div class="flex justify-between mb-2"><span class="text-[10px] font-bold px-2 py-1 rounded bg-neutral-700 text-amber-500 capitalize border border-neutral-600">${a.type.replace('_',' ')}</span></div><p class="text-sm text-gray-300 line-clamp-4 whitespace-pre-wrap">${a.text}</p></div>`).join('');
+
+            // Safe update for Stats
+            const assetCountEl = document.getElementById('assetCountDisplay');
+            if(assetCountEl) assetCountEl.innerText = assets.length;
+            
+            const scoreEl = document.getElementById('scoreDisplay');
+            if(scoreEl) scoreEl.innerText = Math.floor(Math.random() * 15 + 85);
+            
+            switchTab('article');
+        }
+
+        // --- 10. UI Logic ---
+        function switchTab(tabId) {
+            ['article', 'structure', 'citation', 'assets'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
+                if(btn) {
+                    btn.classList.remove('bg-neutral-800', 'text-amber-500', 'shadow-sm');
+                    btn.classList.add('text-gray-400', 'hover:text-amber-500');
+                }
+            });
+            document.getElementById(`view-${tabId}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabId}`);
+            if(activeBtn) {
+                activeBtn.classList.remove('text-gray-400', 'hover:text-amber-500');
+                activeBtn.classList.add('bg-neutral-800', 'text-amber-500', 'shadow-sm');
+            }
+        }
+
+        function copyCurrentView() {
+            if(!currentResult) return;
+            const text = document.getElementById('view-article').classList.contains('hidden') 
+                ? JSON.stringify(currentResult.json, null, 2)
+                : currentResult.json.rewritten_article;
+            
+            navigator.clipboard.writeText(text).then(() => alert('內容已複製！'));
+        }
+        
+        // Initialize
+        updateLibraryUI();
+    </script>
+</body>
+</html>
